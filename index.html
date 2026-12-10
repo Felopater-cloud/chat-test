@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Chat Test</title>
+  <meta name="theme-color" content="#2563eb">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Chat Test">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Shown until firebase-config.js is filled in -->
+    <section id="screen-setup" class="screen center" hidden>
+      <img src="icons/icon-192.png" class="logo" alt="">
+      <h1>Almost ready</h1>
+      <p>Firebase isn't connected yet. Put your Firebase settings into <code>firebase-config.js</code> (see SETUP.md).</p>
+    </section>
+
+    <!-- Loading / error -->
+    <section id="screen-loading" class="screen center">
+      <img src="icons/icon-192.png" class="logo" alt="">
+      <p id="loading-text">Loading…</p>
+    </section>
+
+    <!-- Join a room -->
+    <section id="screen-join" class="screen center" hidden>
+      <img src="icons/icon-192.png" class="logo" alt="">
+      <h1>Chat Test</h1>
+      <form id="join-form" autocomplete="off">
+        <label>Your name
+          <input id="name" maxlength="30" autocomplete="nickname" dir="auto" required>
+        </label>
+        <label>Secret code
+          <input id="room" maxlength="100" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        </label>
+        <p class="hint">🔒 You and your friend must type the <b>exact same</b> secret code. It locks your messages so only your two phones can read them. Use at least 8 characters, like <i>blue tiger mango 42</i>. Share it face to face, and never forget it.</p>
+        <button type="submit" class="primary">Join chat</button>
+        <p id="join-error" class="error" hidden></p>
+      </form>
+    </section>
+
+    <!-- Chat -->
+    <section id="screen-chat" class="screen" hidden>
+      <header class="topbar">
+        <div class="topbar-text">
+          <div class="title" id="room-title"></div>
+          <div class="status" id="status">Connecting…</div>
+        </div>
+        <button id="leave" class="link" type="button">Leave</button>
+      </header>
+      <main id="messages"></main>
+      <form id="send-form" class="composer">
+        <textarea id="text" rows="1" maxlength="1000" placeholder="Message" dir="auto" enterkeyhint="send"></textarea>
+        <button type="submit" id="send" aria-label="Send">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9z"/></svg>
+        </button>
+      </form>
+    </section>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
