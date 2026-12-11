@@ -954,6 +954,8 @@ function openPhotoPreview(files) {
   const send = h("button", { type: "button", class: "round-btn", html: icon("send"), "aria-label": "Send" });
   body.append(strip, h("div", { class: "send-row" }, cap, send));
   if (S.reply) body.append(h("p", { class: "hint", style: "margin-top:8px", text: "↩︎ Replying to: " + S.reply.s }));
+  cap.setAttribute("enterkeyhint", "send");
+  cap.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send.click(); } });
   send.onclick = () => {
     const caption = cap.value.trim();
     const reply = S.reply;
