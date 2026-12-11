@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="system">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
   <title>Chat Test</title>
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#6d28d9">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -16,20 +16,17 @@
 </head>
 <body>
   <div id="app">
-    <!-- Shown until firebase-config.js is filled in -->
     <section id="screen-setup" class="screen center" hidden>
       <img src="icons/icon-192.png" class="logo" alt="">
       <h1>Almost ready</h1>
-      <p>Firebase isn't connected yet. Put your Firebase settings into <code>firebase-config.js</code> (see SETUP.md).</p>
+      <p>Firebase isn't connected yet. Put your Firebase settings into <code>firebase-config.js</code>.</p>
     </section>
 
-    <!-- Loading / error -->
     <section id="screen-loading" class="screen center">
       <img src="icons/icon-192.png" class="logo" alt="">
       <p id="loading-text">Loading…</p>
     </section>
 
-    <!-- Join a room -->
     <section id="screen-join" class="screen center" hidden>
       <img src="icons/icon-192.png" class="logo" alt="">
       <h1>Chat Test</h1>
@@ -40,30 +37,78 @@
         <label>Secret code
           <input id="room" maxlength="100" autocapitalize="none" autocorrect="off" spellcheck="false" required>
         </label>
-        <p class="hint">🔒 You and your friend must type the <b>exact same</b> secret code. It locks your messages so only your two phones can read them. Use at least 8 characters, like <i>blue tiger mango 42</i>. Share it face to face, and never forget it.</p>
+        <p class="hint">🔒 You and your friend must type the <b>exact same</b> secret code. It locks your messages so only your two phones can read them. Always use the <b>same name</b> too, so the app knows which messages are yours.</p>
         <button type="submit" class="primary">Join chat</button>
         <p id="join-error" class="error" hidden></p>
       </form>
     </section>
 
-    <!-- Chat -->
     <section id="screen-chat" class="screen" hidden>
       <header class="topbar">
+        <button id="streak-chip" class="streak-chip" type="button" aria-label="Streak"></button>
         <div class="topbar-text">
-          <div class="title" id="room-title"></div>
           <div class="status" id="status">Connecting…</div>
         </div>
-        <button id="leave" class="link" type="button">Leave</button>
+        <button id="menu-btn" class="icon-btn" type="button" aria-label="Chat info"></button>
       </header>
-      <main id="messages"></main>
-      <form id="send-form" class="composer">
-        <textarea id="text" rows="1" maxlength="1000" placeholder="Message" dir="auto" enterkeyhint="send"></textarea>
-        <button type="submit" id="send" aria-label="Send">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10.1 15 12 3.4 13.9z"/></svg>
-        </button>
+
+      <div id="streak-banner" class="streak-banner" hidden></div>
+
+      <div id="chat-bg" class="chat-bg">
+        <main id="messages">
+          <div id="older" class="older" hidden>Loading older messages…</div>
+          <div id="list"></div>
+          <div id="activity" class="row theirs activity" hidden>
+            <div class="bubble"><span class="dots"><i></i><i></i><i></i></span><span class="waves"><i></i><i></i><i></i><i></i><i></i></span></div>
+          </div>
+        </main>
+        <button id="to-bottom" class="to-bottom" type="button" hidden aria-label="Scroll to newest"></button>
+      </div>
+
+      <div id="context-bar" class="context-bar" hidden>
+        <div class="context-line"></div>
+        <div class="context-text">
+          <div class="context-title"></div>
+          <div class="context-body"></div>
+        </div>
+        <button class="icon-btn small" id="context-close" type="button" aria-label="Cancel"></button>
+      </div>
+
+      <div id="sticker-panel" class="sticker-panel" hidden>
+        <div class="tabs">
+          <button type="button" data-tab="fav" class="on">⭐ Favorites</button>
+          <button type="button" data-tab="recent">🕘 Recent</button>
+          <button type="button" data-tab="new">➕ Create</button>
+        </div>
+        <div class="sticker-grid" id="sticker-grid"></div>
+      </div>
+
+      <form id="composer" class="composer">
+        <button type="button" class="icon-btn" id="sticker-btn" aria-label="Stickers"></button>
+        <div class="input-wrap">
+          <textarea id="text" rows="1" maxlength="4000" placeholder="Message" dir="auto" enterkeyhint="send"></textarea>
+          <button type="button" class="icon-btn small" id="photo-btn" aria-label="Send photo"></button>
+        </div>
+        <button type="submit" class="round-btn" id="send" aria-label="Send"></button>
+        <button type="button" class="round-btn" id="mic" aria-label="Record voice note"></button>
       </form>
+
+      <div id="recorder" class="recorder" hidden>
+        <button type="button" class="icon-btn" id="rec-cancel" aria-label="Delete recording"></button>
+        <span class="rec-dot"></span>
+        <span id="rec-time" class="rec-time">0:00</span>
+        <div id="rec-wave" class="rec-wave"></div>
+        <button type="button" class="icon-btn" id="rec-pause" aria-label="Pause"></button>
+        <button type="button" class="round-btn" id="rec-send" aria-label="Send voice note"></button>
+      </div>
+      <input type="file" id="photo-input" accept="image/*" multiple hidden>
     </section>
   </div>
+
+  <!-- Overlays are created by app.js -->
+  <div id="overlays"></div>
+  <div id="toast" class="toast" hidden></div>
+  <audio id="remote-audio" autoplay playsinline></audio>
   <script type="module" src="app.js"></script>
 </body>
 </html>

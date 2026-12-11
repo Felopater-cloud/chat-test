@@ -1,21 +1,78 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Messages live in rooms/<scrambled room id>/messages.
-    // Each message is end-to-end encrypted on the phone: the server only stores
-    // c (locked text), iv (random lock number), uid (sender) and createdAt.
-    match /rooms/{roomId}/messages/{messageId} {
-      allow read: if request.auth != null;
-      allow create: if request.auth != null
-        && request.resource.data.keys().hasOnly(['c', 'iv', 'uid', 'createdAt'])
-        && request.resource.data.uid == request.auth.uid
-        && request.resource.data.c is string
-        && request.resource.data.c.size() > 0
-        && request.resource.data.c.size() <= 8000
-        && request.resource.data.iv is string
-        && request.resource.data.iv.size() <= 24
-        && request.resource.data.createdAt == request.time;
-      allow update, delete: if false;
+    function signedIn() { return request.auth != null; }
+
+    match /rooms/{roomId} {
+      // Messages: c = encrypted content, iv = lock number, from = scrambled member id
+      match /messages/{messageId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['c', 'iv', 'uid', 'from', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.c is string
+          && request.resource.data.c.size() > 0
+          && request.resource.data.c.size() <= 60000
+          && request.resource.data.iv is string
+          && request.resource.data.iv.size() <= 24
+          && (!('from' in request.resource.data) || (request.resource.data.from is string && request.resource.data.from.size() <= 40))
+          && request.resource.data.createdAt == request.time;
+        allow update: if signedIn() && (
+          // edit your own message within 15 minutes
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['c', 'iv', 'editedAt'])
+            && resource.data.uid == request.auth.uid
+            && request.time < resource.data.createdAt + duration.value(15, 'm')
+            && request.resource.data.c is string
+            && request.resource.data.c.size() <= 60000
+            && request.resource.data.editedAt == request.time)
+          ||
+          // reactions (encrypted)
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rx'])
+            && request.resource.data.rx is map
+            && request.resource.data.rx.size() <= 10)
+        );
+        allow delete: if false;
+      }
+
+      // Encrypted photo / voice / sticker chunks (max ~1 MB each)
+      match /media/{mediaId} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(['d', 'iv', 'uid'])
+          && request.resource.data.d is bytes
+          && request.resource.data.d.size() <= 1000000
+          && request.resource.data.iv is string
+          && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if false;
+      }
+
+      // Online status, typing, seen, encrypted name/about and notification address
+      match /members/{memberId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn() && request.resource.data.size() <= 20;
+        allow delete: if false;
+      }
+
+      // Encrypted starred messages + favourite stickers
+      match /private/{memberId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && request.resource.data.keys().hasOnly(['c', 'iv'])
+          && request.resource.data.c.size() <= 200000;
+      }
+
+      // Streak
+      match /meta/{docId} {
+        allow read, create, update: if signedIn();
+      }
+
+      // Audio calls (encrypted connection details)
+      match /calls/{callId} {
+        allow read, create, update: if signedIn();
+        match /cand/{candId} {
+          allow read, create: if signedIn();
+        }
+      }
     }
   }
 }
