@@ -3,7 +3,7 @@ import { loadBitmap } from "./media.js";
 
 const S = 512;
 const SHAPES = [
-  ["circle", "Circle"], ["rounded", "Rounded"], ["heart", "Heart"], ["star", "Star"], ["full", "Whole photo"],
+  ["square", "Square"], ["rounded", "Rounded"], ["circle", "Circle"], ["heart", "Heart"], ["star", "Star"], ["full", "Whole photo"],
 ];
 const COLORS = ["#ffffff", "#111111", "#facc15", "#ef4444", "#22c55e", "#3b82f6", "#a855f7", "#ec4899"];
 const EMOJIS = ["", "😂", "❤️", "🔥", "😎", "👍", "🎉", "😭", "🙏", "💯"];
@@ -35,6 +35,11 @@ function shapePath(ctx, shape, inset) {
       i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
     }
     ctx.closePath();
+  } else if (shape === "square") {
+    const r = w * 0.04;
+    ctx.moveTo(a + r, a);
+    ctx.arcTo(b, a, b, b, r); ctx.arcTo(b, b, a, b, r); ctx.arcTo(a, b, a, a, r); ctx.arcTo(a, a, b, a, r);
+    ctx.closePath();
   } else {
     ctx.rect(a, a, w, w);
   }
@@ -49,7 +54,7 @@ export async function makeSticker(file, ui) {
     const { body, close } = ui.openSheet("Create sticker", () => finish(null));
 
     const st = {
-      shape: "circle", zoom: 1, ox: 0, oy: 0, outline: true,
+      shape: "square", zoom: 1, ox: 0, oy: 0, outline: false,
       text: "", color: "#ffffff", pos: "bottom", emoji: "", fav: true,
     };
 

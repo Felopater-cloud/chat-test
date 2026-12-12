@@ -5,9 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
   <title>Chat Test</title>
   <meta name="theme-color" content="#6d28d9">
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script>
+    // App icon: ?icon=sun (default) or ?icon=moon. Chosen before the phone adds the app to its Home Screen.
+    (function () {
+      var q = new URLSearchParams(location.search).get("icon"), k = "chat-test:icon";
+      try { if (q === "sun" || q === "moon") localStorage.setItem(k, q); else q = localStorage.getItem(k); } catch (e) {}
+      if (q !== "moon") q = "sun";
+      window.APP_ICON = q;
+      document.write('<link rel="manifest" href="manifest-' + q + '.webmanifest">' +
+        '<link rel="icon" type="image/png" href="icons/' + q + '-192.png">' +
+        '<link rel="apple-touch-icon" href="icons/' + q + '-180.png">');
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Chat Test">
@@ -17,18 +26,18 @@
 <body>
   <div id="app">
     <section id="screen-setup" class="screen center" hidden>
-      <img src="icons/icon-192.png" class="logo" alt="">
+      <img src="icons/sun-192.png" class="logo" alt="">
       <h1>Almost ready</h1>
       <p>Firebase isn't connected yet. Put your Firebase settings into <code>firebase-config.js</code>.</p>
     </section>
 
     <section id="screen-loading" class="screen center">
-      <img src="icons/icon-192.png" class="logo" alt="">
+      <img src="icons/sun-192.png" class="logo" alt="">
       <p id="loading-text">Loading…</p>
     </section>
 
     <section id="screen-join" class="screen center" hidden>
-      <img src="icons/icon-192.png" class="logo" alt="">
+      <img src="icons/sun-192.png" class="logo" alt="">
       <h1>Chat Test</h1>
       <form id="join-form" autocomplete="off">
         <label>Your name
@@ -76,9 +85,10 @@
 
       <div id="sticker-panel" class="sticker-panel" hidden>
         <div class="tabs">
-          <button type="button" data-tab="fav" class="on">⭐ Favorites</button>
+          <button type="button" data-tab="fav" class="on">⭐ Saved</button>
           <button type="button" data-tab="recent">🕘 Recent</button>
-          <button type="button" data-tab="new">➕ Create</button>
+          <button type="button" data-tab="new">➕ Make</button>
+          <button type="button" data-tab="import">📥 Import</button>
         </div>
         <div class="sticker-grid" id="sticker-grid"></div>
       </div>

@@ -1,10 +1,11 @@
 // Service worker: offline support + notifications.
 // Notifications never show who wrote or what they wrote — only that something arrived.
-const CACHE = "chat-test-v3";
+const CACHE = "chat-test-v4";
 const SHELL = [
   "./", "./index.html", "./style.css", "./app.js", "./app-config.js", "./firebase-config.js",
   "./crypto.js", "./idb.js", "./media.js", "./streak.js", "./stickers.js", "./call.js", "./icons.js",
-  "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png", "./icons/apple-touch-icon.png",
+  "./manifest.webmanifest", "./manifest-sun.webmanifest", "./manifest-moon.webmanifest",
+  "./icons/sun-192.png", "./icons/sun-180.png", "./icons/sun-512.png", "./icons/moon-192.png", "./icons/moon-180.png", "./icons/moon-512.png",
 ];
 
 self.addEventListener("install", (e) => {
@@ -13,7 +14,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== "chat-test-pref").map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -35,6 +36,8 @@ self.addEventListener("push", (e) => {
   try { kind = (e.data && e.data.json().k) || "m"; } catch {}
   const call = kind === "c";
   e.waitUntil((async () => {
+    let ic = "sun";
+    try { const r = await (await caches.open("chat-test-pref")).match("icon"); if (r) ic = (await r.text()) === "moon" ? "moon" : "sun"; } catch {}
     // Don't buzz if the chat is already open on screen
     const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     const visible = wins.some((w) => w.visibilityState === "visible" && w.focused);
@@ -45,8 +48,8 @@ self.addEventListener("push", (e) => {
       body: call ? "📞 Incoming audio call" : "New message",
       tag: call ? "chat-test-call" : "chat-test",
       renotify: true,
-      icon: "icons/icon-192.png",
-      badge: "icons/icon-192.png",
+      icon: `icons/${ic}-192.png`,
+      badge: `icons/${ic}-192.png`,
       requireInteraction: call,
       vibrate: call ? [400, 200, 400, 200, 400] : [120],
     });

@@ -6,7 +6,7 @@ import {
 } from "./crypto.js";
 import { idbGet, idbSet, idbDel } from "./idb.js";
 import {
-  compressImage, uploadMedia, getMediaUrl, getMediaBlob, rememberLocalUrl, VoiceRecorder, fmtDuration,
+  compressImage, uploadMedia, getMediaUrl, getMediaBlob, rememberLocalUrl, VoiceRecorder, fmtDuration, loadBitmap,
 } from "./media.js";
 import { computeStreak, dayStr, streakLabel, streakShort, RESTORES_PER_MONTH } from "./streak.js";
 import { makeSticker } from "./stickers.js";
@@ -130,6 +130,8 @@ async function applyWallpaper() {
   if (w.pattern) bg.style.setProperty("--pattern", PATTERN);
 }
 applyTheme();
+document.querySelectorAll(".logo").forEach((i) => (i.src = `icons/${window.APP_ICON || "sun"}-192.png`));
+try { caches.open("chat-test-pref").then((c) => c.put("icon", new Response(window.APP_ICON || "sun"))); } catch {}
 
 // ---------------------------------------------------------------- static icons
 $("menu-btn").innerHTML = icon("dots");
@@ -374,7 +376,7 @@ async function toggleStar(m) {
 const isFavSticker = (ref) => S.priv.fav.some((x) => x.id === ref.id);
 async function toggleFavSticker(ref) {
   if (isFavSticker(ref)) { S.priv.fav = S.priv.fav.filter((x) => x.id !== ref.id); toast("Removed from favorites"); }
-  else { S.priv.fav = [ref, ...S.priv.fav].slice(0, 200); toast("⭐ Added to favorite stickers"); }
+  else { S.priv.fav = [ref, ...S.priv.fav].slice(0, 500); toast("⭐ Added to favorite stickers"); }
   await savePrivate();
   if (!$("sticker-panel").hidden) renderStickerPanel();
 }
@@ -1095,6 +1097,7 @@ function renderStickerPanel() {
   panel.querySelectorAll(".tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === stickerTab));
   const grid = $("sticker-grid");
   grid.replaceChildren();
+  if (stickerTab === "import") return renderImportTab(grid);
   const list = stickerTab === "fav" ? S.priv.fav : recentStickers();
   if (!list.length) {
     grid.append(h("div", { class: "note", text: stickerTab === "fav"
@@ -1120,26 +1123,135 @@ function createSticker() {
     const res = await makeSticker(file, { openSheet });
     if (!res) return;
     $("sticker-panel").hidden = true;
-    const ref = F.doc(F.collection(db, "rooms", S.room, "messages"));
-    const localUrl = URL.createObjectURL(res.blob);
-    S.uploads.set(ref.id, { id: ref.id, from: S.myId, createdAt: new Date(), rx: {}, uploading: 0, p: { type: "sticker", m: { localUrl } } });
-    render(); scrollToBottom();
-    try {
-      const mref = await uploadMedia(mctx(), res.blob);
-      rememberLocalUrl(mref.id, res.blob);
-      const p = { type: "sticker", n: S.name, m: mref };
-      const { c, iv } = await lock(S.key, p);
-      decoded.set(ref.id, { c, p });
-      await F.setDoc(ref, { c, iv, uid, from: S.myId, createdAt: F.serverTimestamp() });
-      afterSend();
-      if (res.fav && !isFavSticker(mref)) { S.priv.fav = [mref, ...S.priv.fav]; await savePrivate(); }
-    } catch (e) { console.error(e); toast("Sticker not sent: " + (e.code || e.message)); }
-    S.uploads.delete(ref.id);
-    rowCache.delete(ref.id);
-    render();
+    await sendStickerBlob(res.blob, res.fav);
   };
   input.click();
 }
+
+// Upload a finished sticker image and send it (optionally also saving it to favorites)
+async function sendStickerBlob(blob, fav) {
+  const ref = F.doc(F.collection(db, "rooms", S.room, "messages"));
+  const localUrl = URL.createObjectURL(blob);
+  const reply = S.reply;
+  clearContext();
+  S.uploads.set(ref.id, { id: ref.id, from: S.myId, createdAt: new Date(), rx: {}, uploading: 0, p: { type: "sticker", m: { localUrl } } });
+  render(); scrollToBottom();
+  try {
+    const mref = await uploadMedia(mctx(), blob);
+    rememberLocalUrl(mref.id, blob);
+    const p = { type: "sticker", n: S.name, m: mref };
+    if (reply) p.reply = reply;
+    const { c, iv } = await lock(S.key, p);
+    decoded.set(ref.id, { c, p });
+    await F.setDoc(ref, { c, iv, uid, from: S.myId, createdAt: F.serverTimestamp() });
+    afterSend();
+    if (fav && !isFavSticker(mref)) { S.priv.fav = [mref, ...S.priv.fav].slice(0, 500); await savePrivate(); }
+  } catch (e) { console.error(e); toast("Sticker not sent: " + (e.code || e.message)); }
+  S.uploads.delete(ref.id);
+  rowCache.delete(ref.id);
+  render();
+}
+
+// ---------- importing stickers (from WhatsApp, sticker apps, sticker packs, copy & paste)
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const sc = document.createElement("script");
+    sc.src = src; sc.onload = resolve; sc.onerror = () => reject(new Error("Couldn't load " + src));
+    document.head.append(sc);
+  });
+}
+async function unzipStickers(file) {
+  if (!window.JSZip) await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+  const zip = await window.JSZip.loadAsync(file);
+  const out = [];
+  for (const [name, entry] of Object.entries(zip.files)) {
+    const low = name.toLowerCase();
+    if (entry.dir || low.split("/").pop().startsWith("tray") || !/\.(webp|png|gif)$/.test(low)) continue;
+    const blob = await entry.async("blob");
+    const type = low.endsWith(".png") ? "image/png" : low.endsWith(".gif") ? "image/gif" : "image/webp";
+    out.push(new File([blob], name.split("/").pop(), { type }));
+  }
+  return out;
+}
+const isStickerFile = (f) => /^image\//.test(f.type) || /\.(webp|png|gif|jpe?g|heic)$/i.test(f.name || "");
+// WhatsApp stickers are 512x512 WebP (some animated). Small WebP/PNG/GIF files are kept exactly
+// as they are (so animated stickers stay animated); anything else is fitted into a 512x512 square.
+async function prepareSticker(file) {
+  const type = file.type || (/\.webp$/i.test(file.name) ? "image/webp" : /\.png$/i.test(file.name) ? "image/png" : /\.gif$/i.test(file.name) ? "image/gif" : "");
+  if (/^image\/(webp|png|gif)$/.test(type) && file.size <= 700000) return new Blob([await file.arrayBuffer()], { type });
+  const bmp = await loadBitmap(file);
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const k = Math.min(512 / bmp.width, 512 / bmp.height);
+  const w = bmp.width * k, hh = bmp.height * k;
+  c.getContext("2d").drawImage(bmp, (512 - w) / 2, (512 - hh) / 2, w, hh);
+  const webp = await new Promise((r) => c.toBlob(r, "image/webp", 0.9));
+  if (webp && webp.type === "image/webp") return webp;
+  return new Promise((r) => c.toBlob(r, "image/png"));
+}
+async function importStickerFiles(files) {
+  let images = [];
+  for (const f of files) {
+    try {
+      if (/\.(wastickers|zip)$/i.test(f.name || "") || /zip/.test(f.type)) images.push(...(await unzipStickers(f)));
+      else if (isStickerFile(f)) images.push(f);
+    } catch (e) { console.warn(e); toast("Couldn't open " + (f.name || "that file")); }
+  }
+  images = images.slice(0, 120);
+  if (!images.length) return toast("No stickers found in that file");
+  let ok = 0;
+  for (const img of images) {
+    toast(`Adding stickers… ${ok + 1} of ${images.length}`, 60000);
+    try {
+      const blob = await prepareSticker(img);
+      const ref = await uploadMedia(mctx(), blob);
+      rememberLocalUrl(ref.id, blob);
+      if (!isFavSticker(ref)) S.priv.fav = [ref, ...S.priv.fav];
+      ok++;
+    } catch (e) { console.warn(e); }
+  }
+  S.priv.fav = S.priv.fav.slice(0, 500);
+  await savePrivate();
+  toast(`⭐ ${ok} sticker${ok === 1 ? "" : "s"} added to your saved stickers`);
+  stickerTab = "fav";
+  if (!$("sticker-panel").hidden) renderStickerPanel();
+}
+function pickStickerFiles() {
+  const input = h("input", { type: "file", accept: "image/*,.webp,.png,.gif,.wastickers,.zip", multiple: true });
+  input.onchange = () => { if (input.files.length) importStickerFiles([...input.files]); };
+  input.click();
+}
+function renderImportTab(grid) {
+  grid.append(h("div", { class: "note", style: "text-align:left;font-size:13.5px" },
+    h("button", { type: "button", class: "primary", style: "width:100%;margin-bottom:12px", text: "📥 Choose stickers to import", onclick: pickStickerFiles }),
+    h("b", { text: "Android: " }),
+    "open the Files app → Android → media → com.whatsapp → WhatsApp → Media → WhatsApp Stickers, and pick the ones you want (you can select many).",
+    h("br"), h("br"),
+    h("b", { text: "iPhone: " }),
+    "WhatsApp doesn't let iPhones save stickers as files. Instead: copy a sticker in any app that allows Copy and paste it into the message box here, or save stickers from WhatsApp Web on a computer (right-click → Save image) and send them to your phone.",
+    h("br"), h("br"),
+    h("b", { text: "Sticker packs: " }),
+    ".wastickers and .zip packs from sticker apps work too. Animated stickers stay animated."));
+}
+// Paste an image into the message box → sticker or photo
+async function onPasteImage(file) {
+  const { body, close } = openSheet("Pasted image");
+  const url = URL.createObjectURL(file);
+  body.append(h("div", { style: "display:flex;justify-content:center;padding:6px 0 14px" }, h("img", { src: url, alt: "", style: "max-width:200px;max-height:200px;object-fit:contain" })));
+  const btn = (label, cls, fn) => h("button", { type: "button", class: cls, style: "width:100%;margin-top:8px", text: label, onclick: async () => { close(); await fn(); URL.revokeObjectURL(url); } });
+  body.append(
+    btn("Send as sticker", "primary", async () => sendStickerBlob(await prepareSticker(file), false)),
+    btn("⭐ Save to my stickers", "secondary", () => importStickerFiles([file])),
+    btn("Send as photo", "secondary", () => sendPhoto(file, "", (() => { const r = S.reply; clearContext(); return r; })())));
+}
+textEl.addEventListener("paste", (e) => {
+  const items = [...((e.clipboardData && e.clipboardData.items) || [])];
+  const it = items.find((i) => i.kind === "file" && i.type.startsWith("image/"));
+  if (!it) return;
+  e.preventDefault();
+  const f = it.getAsFile();
+  if (f) onPasteImage(f);
+});
 
 // ---------------------------------------------------------------- streak
 const dkey = (d) => "d" + d.replace(/-/g, "");
@@ -1167,7 +1279,8 @@ function streakState() {
   for (const [k, v] of Object.entries(m.days || {})) days[k.slice(1, 5) + "-" + k.slice(5, 7) + "-" + k.slice(7, 9)] = v;
   const used = {};
   for (const [k, v] of Object.entries(m.used || {})) used[k.slice(1, 5) + "-" + k.slice(5, 7)] = v;
-  return computeStreak({ start: m.start, tracking: m.tracking, days, restored: m.restored || [], used }, dayStr(), streakMembers());
+  const start = m.start && m.start > CONFIG.STREAK_START ? m.start : CONFIG.STREAK_START;
+  return computeStreak({ start, tracking: m.tracking, days, restored: m.restored || [], used }, dayStr(), streakMembers());
 }
 let resetting = false;
 function renderStreak() {
@@ -1181,7 +1294,7 @@ function renderStreak() {
     F.updateDoc(metaRef(), { start: st.resetStart }).then(() => toast("💔 Streak reset — not enough restores left this month")).catch(() => {}).finally(() => (resetting = false));
   }
   chip.className = "streak-chip" + (st.missed.length ? " broken" : st.todayDone ? "" : " pending");
-  chip.textContent = (st.missed.length ? "💔 " : "🔥 ") + streakShort(st.parts) + (!st.missed.length && !st.todayDone ? " ⏳" : "");
+  chip.textContent = (st.missed.length ? "💔 " : "🔥 ") + st.total + (!st.missed.length && !st.todayDone ? " ⏳" : "");
   if (st.canRestore) {
     banner.hidden = false;
     banner.replaceChildren(
@@ -1232,7 +1345,7 @@ function openInfo() {
       h("button", { type: "button", html: icon("search") + "Search", onclick: () => openSearch() })));
     const st = streakState();
     if (st) {
-      body.append(h("div", { class: "card" }, infoItem("fire", "Streak 🔥", `${streakLabel(st.parts)} · ${st.total} days`,
+      body.append(h("div", { class: "card" }, infoItem("fire", "Streak 🔥", `${st.total} days`,
         st.missed.length ? "💔" : st.todayDone ? "✅" : "⏳", () => openStreakPage())));
     }
     const card = h("div", { class: "card" });
@@ -1251,6 +1364,7 @@ function openInfo() {
     body.append(h("div", { class: "card" },
       infoItem("palette", "Chat theme", null, ({ system: "System", light: "Light", dark: "Dark" })[localStorage.getItem(LS("theme")) || "system"], () => openTheme(draw)),
       infoItem("wallpaper", "Chat wallpaper", null, null, () => openWallpaper()),
+      infoItem("sticker", "App icon", null, window.APP_ICON === "moon" ? "🌙 Moon" : "☀️ Sun", () => openAppIcon()),
       infoItem("download", "Save to Photos", isIOS ? "On iPhone, use the Save button on each photo" : "For photos you receive", autosaveLabels[localStorage.getItem(LS("autosave")) || "default"], () => openAutosave(draw)),
       infoItem("bell", "Notifications", "“New message” only — no name, no text", notifOn ? "On" : "Off", async () => { await togglePush(); draw(); }),
       infoItem("share", "Export chat", "Save the whole conversation as a .txt file", null, () => exportChat())));
@@ -1283,16 +1397,12 @@ function openStreakPage() {
     const f = friend();
     const meDone = st.todayWho.includes(S.myId), friendDone = f && st.todayWho.includes(f.id);
     body.append(h("div", { class: "card streak-card" },
-      h("div", { class: "big", text: (st.missed.length ? "💔 " : "🔥 ") + streakLabel(st.parts) }),
-      h("div", { class: "small", text: `${st.total} days together · since ${new Date(st.start + "T12:00").toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" })}` }),
+      h("div", { class: "big", text: (st.missed.length ? "💔 " : "🔥 ") + st.total + (st.total === 1 ? " day" : " days") }),
+      h("div", { class: "small", text: `since ${new Date(st.start + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` }),
       h("div", { class: "small", text: `Today: you ${meDone ? "✅" : "⏳"} · ${friendName()} ${friendDone ? "✅" : "⏳"}` }),
       h("div", { class: "small", text: `Restores left this month: ${st.left} of ${RESTORES_PER_MONTH}` }),
       st.canRestore ? h("div", { class: "row-btns" }, h("button", { type: "button", class: "primary", text: `Restore streak (${st.missed.length} day${st.missed.length > 1 ? "s" : ""})`, onclick: async () => { await restoreStreak(); draw(); } })) : null));
     body.append(h("p", { class: "note-text", text: "How it works: both of you need to send at least one message (or react) every day. If a day is missed, either of you can restore it — you get 5 restores per month. If there aren't enough restores left, the streak goes back to 0." }));
-    body.append(h("div", { class: "card" }, infoItem("calendar", "Change start date", "If the count is wrong, set the first day of your streak", st.start, async () => {
-      const v = await promptSheet("Streak start date", "First day of your streak", st.start, { type: "date" });
-      if (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= dayStr()) { await F.updateDoc(metaRef(), { start: v }); toast("Streak start updated"); setTimeout(draw, 300); }
-    })));
   };
   draw();
 }
@@ -1409,6 +1519,18 @@ function radioPage(title, options, current, onPick, note) {
 function openTheme(after) {
   radioPage("Chat theme", [["system", "System default"], ["light", "Light"], ["dark", "Dark"]], localStorage.getItem(LS("theme")) || "system", (v) => {
     localStorage.setItem(LS("theme"), v); applyTheme(); after && after();
+  });
+}
+function openAppIcon() {
+  radioPage("App icon", [["sun", "☀️ Sun"], ["moon", "🌙 Moon"]], window.APP_ICON || "sun", (v) => {
+    try { localStorage.setItem("chat-test:icon", v); } catch {}
+    const link = location.origin + location.pathname + "?icon=" + v;
+    const { body } = openSheet("Change the Home Screen icon");
+    body.append(h("p", { class: "hint", style: "font-size:15px;line-height:1.5", text:
+      "Phones only pick up an app's icon when it's added to the Home Screen, so: 1) delete the Chat Test icon from your Home Screen, " +
+      "2) open the link below in Safari (iPhone) or Chrome (Android), 3) Add to Home Screen / Install app again, then join with the same name and secret code." }));
+    body.append(h("input", { type: "text", value: link, readonly: true, style: "width:100%;margin-top:10px", onclick: (e) => e.target.select() }));
+    body.append(h("button", { type: "button", class: "primary", style: "width:100%;margin-top:10px", text: "Copy link", onclick: () => { navigator.clipboard && navigator.clipboard.writeText(link); toast("Link copied"); } }));
   });
 }
 function openAutosave(after) {

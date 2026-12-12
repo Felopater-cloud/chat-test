@@ -1,0 +1,30 @@
+{
+  "id": "./?icon=moon",
+  "name": "Chat Test",
+  "short_name": "Chat Test",
+  "description": "A private chat app for two friends.",
+  "start_url": "./?icon=moon",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1020",
+  "theme_color": "#6d28d9",
+  "icons": [
+    {
+      "src": "icons/moon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/moon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/moon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -468,3 +468,10 @@ input[type="range"] { width: 100%; accent-color: var(--accent); padding: 0; bord
 }
 .bubble.t-voice .meta { margin: -2px 0 0; }
 .maker-canvas-wrap { position: sticky; top: -6px; background: var(--bg); z-index: 1; padding-top: 6px; }
+
+/* chat only scrolls up and down — never sideways */
+html, body, #app, .screen, .chat-bg { overflow-x: hidden; max-width: 100vw; }
+#messages { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+#list { overflow-x: hidden; width: 100%; }
+.page-body, .sheet-body, .sticker-grid { overflow-x: hidden; }
+.tabs button { padding: 8px 4px; font-size: 13px; white-space: nowrap; }

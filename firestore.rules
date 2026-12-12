@@ -61,9 +61,11 @@ service cloud.firestore {
           && request.resource.data.c.size() <= 200000;
       }
 
-      // Streak
+      // Streak (the start day can only move forward, e.g. after a reset — never back)
       match /meta/{docId} {
-        allow read, create, update: if signedIn();
+        allow read, create: if signedIn();
+        allow update: if signedIn()
+          && (!('start' in resource.data) || request.resource.data.start >= resource.data.start);
       }
 
       // Audio calls (encrypted connection details)

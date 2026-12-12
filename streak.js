@@ -3,6 +3,7 @@
 // - If a day is missed, either person can "Restore streak". Each missed day uses 1 restore.
 // - 5 restores per calendar month. If there aren't enough restores left, the streak resets to 0.
 // - Days before the app started tracking (the day this version was first opened) count as done.
+// - The count is a plain number of days; the first day (16 Oct 2025) is day 1.
 
 export const RESTORES_PER_MONTH = 5;
 
@@ -78,7 +79,7 @@ export function computeStreak(meta, today, memberIds) {
     canRestore: missed.length > 0 && missed.length <= left,
     mustReset: missed.length > left,
     resetStart: missed.length ? addDays(missed[missed.length - 1], 1) : meta.start,
-    total: Math.max(0, daysBetween(meta.start, today)),
+    total: Math.max(0, daysBetween(meta.start, today) + 1), // the first day counts as day 1
     parts: ymd(meta.start, today),
     todayDone: both && memberIds.every((id) => todayWho.includes(id)),
     todayWho,
